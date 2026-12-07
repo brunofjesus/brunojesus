@@ -12,10 +12,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/a-h/templ"
 	chromahtml "github.com/alecthomas/chroma/v3/formatters/html"
 	"github.com/alecthomas/chroma/v3/styles"
 	"github.com/brunofjesus/brunojesus/internal/layout"
+	"github.com/brunofjesus/brunojesus/internal/rss"
 	highlighting "github.com/yuin/goldmark-highlighting/v3"
 	meta "github.com/yuin/goldmark-meta/v2"
 	"github.com/yuin/goldmark/v2/ast"
@@ -142,7 +142,7 @@ func newMarkdownFile(path string) (markdownFile, error) {
 
 func renderPages() error {
 	var metadataList []layout.PageMetadata
-	var rssItems []templ.Component
+	var rssItems []rss.Item
 
 	err := filepath.WalkDir("data", func(path string, d fs.DirEntry, _ error) error {
 		if d.IsDir() || !strings.HasSuffix(path, ".md") {
@@ -162,7 +162,7 @@ func renderPages() error {
 			metadataList = append(metadataList, *metadata)
 		}
 		if rssItem != nil {
-			rssItems = append(rssItems, rssItem)
+			rssItems = append(rssItems, *rssItem)
 		}
 
 		return nil
@@ -182,7 +182,7 @@ func renderPages() error {
 	return nil
 }
 
-func renderMarkdownFile(mf markdownFile) (*layout.PageMetadata, templ.Component, error) {
+func renderMarkdownFile(mf markdownFile) (*layout.PageMetadata, *rss.Item, error) {
 	source, err := os.ReadFile(mf.sourcePath)
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to read file %s: %w", mf.sourcePath, err)
@@ -229,11 +229,18 @@ func renderMarkdownFile(mf markdownFile) (*layout.PageMetadata, templ.Component,
 	if err := rssRenderer.Render(&rssBuf, source, doc); err != nil {
 		return nil, nil, fmt.Errorf("failed to render RSS HTML for file %s: %w", mf.sourcePath, err)
 	}
-	rssItem := layout.RSSItem(
-		metadata.Title, mf.slug, rssBuf.String(), *metadata.Date,
-	)
 
-	return &metadata, rssItem, nil
+	rssItem := rss.Item{
+		Title:   metadata.Title,
+		Link:    layoutSettings.URL + "/" + mf.slug,
+		GUID:    layoutSettings.URL + "/" + mf.slug,
+		PubDate: metadata.Date.Format("Mon, 02 Jan 2006 15:04:05 -0700"),
+		Content: rss.ItemContent{
+			Content: rssBuf.String(),
+		},
+	}
+
+	return &metadata, &rssItem, nil
 }
 
 func renderArticlePage(metadata []layout.PageMetadata) error {
@@ -254,16 +261,22 @@ func renderArticlePage(metadata []layout.PageMetadata) error {
 	return nil
 }
 
-func renderRSSFeed(rssItems []templ.Component) error {
+func renderRSSFeed(rssItems []rss.Item) error {
 	f, err := os.Create("gen/rss.xml")
 	if err != nil {
 		return fmt.Errorf("failed to create rss.xml: %w", err)
 	}
 	defer f.Close()
 
-	err = layout.RSSFeed(layoutSettings, rssItems).Render(context.Background(), f)
+	feed := rss.NewFeed(layoutSettings.SiteName, layoutSettings.URL, layoutSettings.SubTitle, rssItems)
+
+	data, err := feed.ToXML()
 	if err != nil {
 		return fmt.Errorf("failed to render rss.xml: %w", err)
+	}
+
+	if _, err := f.Write(data); err != nil {
+		return fmt.Errorf("failed to write rss.xml: %w", err)
 	}
 
 	return nil
