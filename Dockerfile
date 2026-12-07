@@ -1,4 +1,4 @@
-# Stage 1: Build the binary
+# Stage 1: Generate the static site
 FROM golang:1.27-alpine AS builder
 WORKDIR /app
 
@@ -6,28 +6,16 @@ WORKDIR /app
 COPY go.mod go.sum ./
 RUN go mod download
 
-# Copy source code
 COPY . .
 
-RUN go generate .
-# Build a statically linked binary
-# CGO_ENABLED=0 ensures no C dependencies
-# -ldflags="-s -w" strips debug info to reduce binary size
-RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build \
-    -ldflags="-s -w" \
-    -o /app/server \
-    ./cmd/server
+RUN go tool templ generate && go run ./cmd/generator
 
 ##
 
-# Stage 2: Create the minimal runtime image
-FROM scratch
+# Stage 2: Serve the generated site with nginx
+FROM nginx/nginx-unprivileged:alpine
 
-# Copy the binary
-COPY --from=builder /app/server /server
+COPY nginx.conf /etc/nginx/conf.d/default.conf
+COPY --from=builder /app/gen /usr/share/nginx/html
 
-# Cloud Run listens on this port
 EXPOSE 8080
-
-# Run the binary
-ENTRYPOINT ["/server"]

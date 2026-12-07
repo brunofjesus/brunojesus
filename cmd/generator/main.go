@@ -108,6 +108,18 @@ func main() {
 	if err := g.Wait(); err != nil {
 		log.Fatalf("error generating site: %v", err)
 	}
+
+	// Must run after generateStylesheets so the generated CSS is included.
+	if err := copyAssets(); err != nil {
+		log.Fatalf("error copying assets: %v", err)
+	}
+}
+
+func copyAssets() error {
+	if err := os.RemoveAll("gen/assets"); err != nil {
+		return err
+	}
+	return os.CopyFS("gen/assets", os.DirFS("assets"))
 }
 
 // markdownFile holds the paths derived from a source markdown file, computed

@@ -1,23 +1,26 @@
 TMP_DIR := tmp
-BIN     := $(TMP_DIR)/main
 
-.PHONY: dev generate build run fmt tidy test clean
+.PHONY: generate serve docker-build docker-run fmt tidy test clean
 
-## generate: regenerate Go code from .templ files
+## generate: regenerate templ code and the static site into gen/
 generate:
-	go generate .
 	go tool templ generate
+	go run ./cmd/generator
 
-## build: compile the binary into tmp/main
-build:
-	@mkdir -p $(TMP_DIR)
-	go generate .
-	go build -o $(BIN) ./cmd/server
+## serve: generate the site and serve gen/ with nginx on :8042 (re-run to refresh)
+serve: generate
+	docker run --rm -p 8042:8080 \
+		-v $(CURDIR)/nginx.conf:/etc/nginx/conf.d/default.conf:ro \
+		-v $(CURDIR)/gen:/usr/share/nginx/html:ro \
+		nginx/nginx-unprivileged:alpine
 
-## run: run the server once, without watching
-run:
-	go generate .
-	go run ./cmd/server
+## docker-build: build the nginx image
+docker-build:
+	docker build -t brunojesus .
+
+## docker-run: build and run the image via compose
+docker-run:
+	docker compose up --build
 
 ## fmt: format templ files and Go code
 fmt:
@@ -34,4 +37,4 @@ test:
 
 ## clean: remove build artifacts
 clean:
-	rm -rf $(TMP_DIR)
+	rm -rf $(TMP_DIR) gen
