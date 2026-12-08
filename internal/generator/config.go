@@ -6,5 +6,5 @@ type Config struct {
 	Layout    layout.Settings
 	SourceDir string
 	OutDir    string
-	AssetsDir string
+	StaticDir string
 }

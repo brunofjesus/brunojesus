@@ -46,7 +46,7 @@ func main() {
 		Layout:    layoutSettings,
 		SourceDir: "data",
 		OutDir:    "gen",
-		AssetsDir: "assets",
+		StaticDir: "static",
 	})
 
 	if err := g.Run(); err != nil {

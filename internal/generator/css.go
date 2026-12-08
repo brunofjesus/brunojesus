@@ -29,7 +29,7 @@ func (g *Generator) writeStylesheet(theme string) error {
 		chromahtml.WithLineNumbers(true),
 	)
 
-	name := filepath.Join(g.cfg.AssetsDir, "css", "code-"+theme+".css")
+	name := filepath.Join(g.cfg.StaticDir, "assets", "css", "code-"+theme+".css")
 	f, err := os.Create(name)
 	if err != nil {
 		return err

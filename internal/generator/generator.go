@@ -24,6 +24,10 @@ func New(cfg Config) *Generator {
 
 // Run generates the whole site into the output directory.
 func (g *Generator) Run() error {
+	if err := g.cleanOutput(); err != nil {
+		return fmt.Errorf("error cleaning output directory: %w", err)
+	}
+
 	pages, err := loadPages(g.md, g.cfg.SourceDir)
 	if err != nil {
 		return err
@@ -49,14 +53,14 @@ func (g *Generator) Run() error {
 		return fmt.Errorf("error rendering sitemap: %w", err)
 	}
 
-	// Stylesheets are written to the assets directory, so they must be
-	// generated before the assets are copied.
+	// Stylesheets are written to the static directory, so they must be
+	// generated before it is copied.
 	if err := g.writeStylesheets(); err != nil {
 		return fmt.Errorf("error generating stylesheets: %w", err)
 	}
 
-	if err := g.copyAssets(); err != nil {
-		return fmt.Errorf("error copying assets: %w", err)
+	if err := g.copyStatic(); err != nil {
+		return fmt.Errorf("error copying static files: %w", err)
 	}
 
 	return nil
@@ -186,10 +190,25 @@ func (g *Generator) outPath(name string) string {
 	return filepath.Join(g.cfg.OutDir, filepath.FromSlash(name))
 }
 
-func (g *Generator) copyAssets() error {
-	dst := g.outPath("assets")
-	if err := os.RemoveAll(dst); err != nil {
+// copyStatic copies the static directory into the root of the output
+// directory (favicons, web manifest, ...).
+func (g *Generator) copyStatic() error {
+	return os.CopyFS(g.cfg.OutDir, os.DirFS(g.cfg.StaticDir))
+}
+
+// cleanOutput removes the previous output, keeping the output directory itself.
+func (g *Generator) cleanOutput() error {
+	entries, err := os.ReadDir(g.cfg.OutDir)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
 		return err
 	}
-	return os.CopyFS(dst, os.DirFS(g.cfg.AssetsDir))
+	for _, e := range entries {
+		if err := os.RemoveAll(g.outPath(e.Name())); err != nil {
+			return err
+		}
+	}
+	return nil
 }
