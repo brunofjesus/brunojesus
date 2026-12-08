@@ -6,7 +6,7 @@ import "slices"
 
 type PageMetadata struct {
 	Title    string     `json:"title"`
-	Date     *time.Time `json:"date"`
+	Date     time.Time  `json:"date"`
 	FileName string     `json:"fileName"`
 }
 

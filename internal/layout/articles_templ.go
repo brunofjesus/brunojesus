@@ -12,9 +12,9 @@ import "time"
 import "slices"
 
 type PageMetadata struct {
-	Title    string     `json:"title"`
-	Date     *time.Time `json:"date"`
-	FileName string     `json:"fileName"`
+	Title    string    `json:"title"`
+	Date     time.Time `json:"date"`
+	FileName string    `json:"fileName"`
 }
 
 func Articles(articles []PageMetadata) templ.Component {

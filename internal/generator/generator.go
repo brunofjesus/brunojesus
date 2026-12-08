@@ -1,0 +1,163 @@
+package generator
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+
+	"github.com/a-h/templ"
+	"github.com/brunofjesus/brunojesus/internal/layout"
+	"github.com/brunofjesus/brunojesus/internal/rss"
+)
+
+type Generator struct {
+	cfg Config
+	md  markdown
+}
+
+func New(cfg Config) *Generator {
+	return &Generator{cfg: cfg, md: newMarkdown()}
+}
+
+// Run generates the whole site into the output directory.
+func (g *Generator) Run() error {
+	pages, err := loadPages(g.md, g.cfg.SourceDir)
+	if err != nil {
+		return err
+	}
+
+	for _, p := range pages {
+		if err := g.writePage(p); err != nil {
+			return err
+		}
+	}
+
+	articles := articlesByDate(pages)
+
+	if err := g.writeArticleList(articles); err != nil {
+		return fmt.Errorf("error rendering articles page: %w", err)
+	}
+
+	if err := g.writeFeed(articles); err != nil {
+		return fmt.Errorf("error rendering RSS feed: %w", err)
+	}
+
+	// Stylesheets are written to the assets directory, so they must be
+	// generated before the assets are copied.
+	if err := g.writeStylesheets(); err != nil {
+		return fmt.Errorf("error generating stylesheets: %w", err)
+	}
+
+	if err := g.copyAssets(); err != nil {
+		return fmt.Errorf("error copying assets: %w", err)
+	}
+
+	return nil
+}
+
+// articlesByDate returns the articles sorted from oldest to newest.
+func articlesByDate(pages []Page) []Page {
+	var articles []Page
+	for _, p := range pages {
+		if p.IsArticle() {
+			articles = append(articles, p)
+		}
+	}
+	slices.SortStableFunc(articles, func(a, b Page) int {
+		return a.Date.Compare(b.Date)
+	})
+	return articles
+}
+
+func (g *Generator) writePage(p Page) error {
+	body, err := g.md.pageHTML(p)
+	if err != nil {
+		return err
+	}
+
+	err = g.writeComponent(p.Slug+".html", layout.Page(p.Title, body, p.Date))
+	if err != nil {
+		return fmt.Errorf("failed to write page %s: %w", p.SourcePath, err)
+	}
+	return nil
+}
+
+func (g *Generator) writeArticleList(articles []Page) error {
+	items := make([]layout.PageMetadata, 0, len(articles))
+	for _, a := range articles {
+		items = append(items, layout.PageMetadata{
+			Title:    a.Title,
+			Date:     a.Date,
+			FileName: a.Slug,
+		})
+	}
+
+	return g.writeComponent("articles.html", layout.Articles(items))
+}
+
+func (g *Generator) writeFeed(articles []Page) error {
+	items := make([]rss.Item, 0, len(articles))
+	for _, a := range articles {
+		content, err := g.md.feedHTML(a)
+		if err != nil {
+			return err
+		}
+
+		link := g.cfg.Layout.URL + "/" + a.Slug
+		items = append(items, rss.NewItem(a.Title, link, a.Date, content))
+	}
+
+	s := g.cfg.Layout
+	data, err := rss.NewFeed(s.SiteName, s.URL, s.SubTitle, items).ToXML()
+	if err != nil {
+		return fmt.Errorf("failed to render rss.xml: %w", err)
+	}
+
+	return g.writeFile("rss.xml", data)
+}
+
+func (g *Generator) writeComponent(name string, content templ.Component) error {
+	path := g.outPath(name)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return fmt.Errorf("failed to create output directory: %w", err)
+	}
+
+	f, err := os.Create(path)
+	if err != nil {
+		return fmt.Errorf("failed to create %s: %w", path, err)
+	}
+
+	err = layout.Base(g.cfg.Layout, content).Render(context.Background(), f)
+	if closeErr := f.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return fmt.Errorf("failed to render %s: %w", path, err)
+	}
+	return nil
+}
+
+func (g *Generator) writeFile(name string, data []byte) error {
+	path := g.outPath(name)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return fmt.Errorf("failed to create output directory: %w", err)
+	}
+	if err := os.WriteFile(path, data, 0o644); err != nil {
+		return fmt.Errorf("failed to write %s: %w", path, err)
+	}
+	return nil
+}
+
+func (g *Generator) outPath(name string) string {
+	return filepath.Join(g.cfg.OutDir, filepath.FromSlash(name))
+}
+
+func (g *Generator) copyAssets() error {
+	dst := g.outPath("assets")
+	if err := os.RemoveAll(dst); err != nil {
+		return err
+	}
+	return os.CopyFS(dst, os.DirFS(g.cfg.AssetsDir))
+}

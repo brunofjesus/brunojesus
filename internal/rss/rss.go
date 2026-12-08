@@ -3,6 +3,7 @@ package rss
 import (
 	"bytes"
 	"encoding/xml"
+	"time"
 )
 
 type Feed struct {
@@ -56,4 +57,14 @@ func (f *Feed) ToXML() ([]byte, error) {
 	}
 
 	return buf.Bytes(), nil
+}
+
+func NewItem(title, link string, date time.Time, html string) Item {
+	return Item{
+		Title:   title,
+		Link:    link,
+		GUID:    link,
+		PubDate: date.Format(time.RFC1123Z),
+		Content: ItemContent{Content: html},
+	}
 }
