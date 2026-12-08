@@ -10,6 +10,7 @@ import (
 	"github.com/a-h/templ"
 	"github.com/brunofjesus/brunojesus/internal/layout"
 	"github.com/brunofjesus/brunojesus/internal/rss"
+	"github.com/brunofjesus/brunojesus/internal/sitemap"
 )
 
 type Generator struct {
@@ -42,6 +43,10 @@ func (g *Generator) Run() error {
 
 	if err := g.writeFeed(articles); err != nil {
 		return fmt.Errorf("error rendering RSS feed: %w", err)
+	}
+
+	if err := g.writeSitemap(pages); err != nil {
+		return fmt.Errorf("error rendering sitemap: %w", err)
 	}
 
 	// Stylesheets are written to the assets directory, so they must be
@@ -116,6 +121,33 @@ func (g *Generator) writeFeed(articles []Page) error {
 	}
 
 	return g.writeFile("rss.xml", data)
+}
+
+func (g *Generator) writeSitemap(pages []Page) error {
+	items := make([]sitemap.SitemapURL, 0, len(pages))
+	for _, p := range pages {
+		priority := "0.5"
+		if p.IsArticle() {
+			priority = "0.8"
+		}
+
+		item := sitemap.SitemapURL{
+			Loc:      g.cfg.Layout.URL + "/" + p.Slug,
+			Priority: priority,
+		}
+
+		if !p.Date.IsZero() {
+			item.LastMod = p.Date.Format("2006-01-02")
+		}
+		items = append(items, item)
+	}
+
+	data, err := sitemap.NewSitemap(items).ToXML()
+	if err != nil {
+		return fmt.Errorf("failed to render sitemap.xml: %w", err)
+	}
+
+	return g.writeFile("sitemap.xml", data)
 }
 
 func (g *Generator) writeComponent(name string, content templ.Component) error {
