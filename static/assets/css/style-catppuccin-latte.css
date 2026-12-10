@@ -212,7 +212,8 @@ a {
 	padding: 0;
 }
 
-#content p {
+#content p,
+#content li {
 	line-height: 1.6;
 }
 
