@@ -1,6 +1,6 @@
 TMP_DIR := tmp
 
-.PHONY: generate serve docker-build docker-run fmt tidy test clean
+.PHONY: generate serve cv-update docker-build docker-run fmt tidy test clean
 
 ## generate: regenerate templ code and the static site into gen/
 generate:
@@ -13,6 +13,12 @@ serve: generate
 		-v $(CURDIR)/nginx.conf:/etc/nginx/conf.d/default.conf:ro \
 		-v $(CURDIR)/gen:/usr/share/nginx/html:ro \
 		nginx/nginx-unprivileged:alpine
+
+## cv-update: generate the CV PDF from cv.md using md2pdf (https://github.com/brunofjesus/md2pdf)
+cv-update:
+	md2pdf -f -i ./static/assets/cv.md -o ./static/assets/cv.pdf \
+		--theme ./static/assets/cv_theme.json \
+		--title "Bruno Jesus - CV"
 
 ## docker-build: build the nginx image
 docker-build:
