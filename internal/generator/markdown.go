@@ -28,6 +28,7 @@ func newMarkdown() markdown {
 				highlighting.Parser,
 				meta.Parser,
 				extension.NewTableParser(),
+				extension.NewStrikethroughParser(),
 			),
 		),
 		page: html.New(
@@ -40,12 +41,14 @@ func newMarkdown() markdown {
 					),
 				),
 				extension.NewTableHTMLRenderer(),
+				extension.NewStrikethroughHTMLRenderer(),
 			),
 		),
 		feed: html.New(
 			html.WithUnsafe(),
 			html.WithExtensions(
 				extension.NewTableHTMLRenderer(),
+				extension.NewStrikethroughHTMLRenderer(),
 			),
 		),
 	}
